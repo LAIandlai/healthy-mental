@@ -29,3 +29,25 @@ export interface AppointmentItem {
   startTime?: string
   endTime?: string
 }
+
+/**
+ * 咨询师端查看所有预约（含学生信息）
+ */
+export interface AllAppointmentItem {
+  id: number
+  userId: number
+  slotId: number
+  orderNo: string
+  status: number
+  // 学生信息
+  userLoginId: string
+  studentName: string
+  // 咨询师信息
+  counselorId: number
+  counselorName: string
+  // 时段信息
+  slotDate: string
+  startTime: string
+  endTime: string
+  createTime: string
+}

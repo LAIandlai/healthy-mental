@@ -5,6 +5,7 @@ import com.mental.dto.AppointmentDTO;
 import com.mental.dto.AppointmentNotifyDTO;
 import com.mental.dto.AppointmentUpdateDTO;
 import com.mental.entity.Appointment;
+import com.mental.entity.Counselor;
 import com.mental.entity.CounselorSlot;
 import com.mental.entity.User;
 import com.mental.common.BusinessException;
@@ -14,6 +15,7 @@ import com.mental.mapper.CounselorSlotMapper;
 import com.mental.mapper.UserMapper;
 import com.mental.mq.MessageSender;
 import com.mental.service.AppointmentService;
+import com.mental.vo.AppointmentAllVO;
 import com.mental.vo.AppointmentMyVO;
 import com.mental.websocket.MentalWebSocketHandler;
 import org.redisson.api.RLock;
@@ -114,6 +116,14 @@ public class AppointmentServiceImpl implements AppointmentService {
                 throw new BusinessException("该时段已约满");
             }
             mentalWebSocketHandler.sendMessageToUser(userId, "预约成功，请准时咨询");
+
+            // 通知对应咨询师
+            Counselor counselor = counselorMapper.selectById(slot.getCounselorId());
+            if (counselor != null && counselor.getUserId() != null) {
+                mentalWebSocketHandler.sendMessageToUser(
+                        counselor.getUserId(),
+                        "您有一个新的预约，时段：" + formatSlotTime(slot));
+            }
 
             AppointmentNotifyDTO notifyDto = new AppointmentNotifyDTO();
             notifyDto.setUserId(userId);
@@ -239,9 +249,9 @@ public class AppointmentServiceImpl implements AppointmentService {
         List<Long> counselorIds = slots.stream().map(CounselorSlot::getCounselorId).distinct().collect(Collectors.toList());
         Map<Long, String> counselorNameMap = counselorIds.isEmpty()
                 ? Collections.emptyMap()
-                : counselorMapper.selectList(Wrappers.<com.mental.entity.Counselor>lambdaQuery()
-                        .in(com.mental.entity.Counselor::getId, counselorIds)).stream()
-                .collect(Collectors.toMap(com.mental.entity.Counselor::getId, com.mental.entity.Counselor::getName, (a, b) -> a));
+                : counselorMapper.selectList(Wrappers.<Counselor>lambdaQuery()
+                        .in(Counselor::getId, counselorIds)).stream()
+                .collect(Collectors.toMap(Counselor::getId, Counselor::getName, (a, b) -> a));
 
         return appointments.stream().map(appt -> {
             AppointmentMyVO vo = new AppointmentMyVO();
@@ -264,6 +274,73 @@ public class AppointmentServiceImpl implements AppointmentService {
         }).collect(Collectors.toList());
     }
 
+    @Override
+    public List<AppointmentAllVO> listAllAppointments() {
+        List<Appointment> appointments = appointmentMapper.selectList(
+                Wrappers.<Appointment>lambdaQuery()
+                        .orderByDesc(Appointment::getCreateTime));
+        if (appointments.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        // 收集所有 slotId
+        List<Long> slotIds = appointments.stream()
+                .map(Appointment::getSlotId).distinct().collect(Collectors.toList());
+        List<CounselorSlot> slots = counselorSlotMapper.selectList(
+                Wrappers.<CounselorSlot>lambdaQuery().in(CounselorSlot::getId, slotIds));
+        Map<Long, CounselorSlot> slotMap = slots.stream()
+                .collect(Collectors.toMap(CounselorSlot::getId, s -> s, (a, b) -> a));
+
+        // 收集所有 counselorId
+        List<Long> counselorIds = slots.stream()
+                .map(CounselorSlot::getCounselorId).distinct().collect(Collectors.toList());
+        Map<Long, Counselor> counselorMap = counselorIds.isEmpty()
+                ? Collections.emptyMap()
+                : counselorMapper.selectList(
+                        Wrappers.<Counselor>lambdaQuery().in(Counselor::getId, counselorIds))
+                .stream().collect(Collectors.toMap(Counselor::getId, c -> c, (a, b) -> a));
+
+        // 收集所有 userId
+        List<Long> userIds = appointments.stream()
+                .map(Appointment::getUserId).distinct().collect(Collectors.toList());
+        Map<Long, User> userMap = userIds.isEmpty()
+                ? Collections.emptyMap()
+                : userMapper.selectList(
+                        Wrappers.<User>lambdaQuery().in(User::getId, userIds))
+                .stream().collect(Collectors.toMap(User::getId, u -> u, (a, b) -> a));
+
+        return appointments.stream().map(appt -> {
+            AppointmentAllVO vo = new AppointmentAllVO();
+            vo.setId(appt.getId());
+            vo.setUserId(appt.getUserId());
+            vo.setSlotId(appt.getSlotId());
+            vo.setOrderNo(appt.getOrderNo());
+            vo.setStatus(appt.getStatus());
+            vo.setCreateTime(appt.getCreateTime());
+
+            // 学生信息
+            User user = userMap.get(appt.getUserId());
+            if (user != null) {
+                vo.setUserLoginId(user.getUserId());
+                vo.setStudentName(user.getNickname());
+            }
+
+            // 咨询师和时段信息
+            CounselorSlot slot = slotMap.get(appt.getSlotId());
+            if (slot != null) {
+                vo.setSlotDate(slot.getSlotDate());
+                vo.setStartTime(slot.getStartTime());
+                vo.setEndTime(slot.getEndTime());
+                Counselor counselor = counselorMap.get(slot.getCounselorId());
+                if (counselor != null) {
+                    vo.setCounselorId(counselor.getId());
+                    vo.setCounselorName(counselor.getName());
+                }
+            }
+            return vo;
+        }).collect(Collectors.toList());
+    }
+
     private static String formatSlotTime(CounselorSlot slot) {
         if (slot.getSlotDate() == null) {
             return "";
@@ -281,6 +358,10 @@ public class AppointmentServiceImpl implements AppointmentService {
             return true;
         }
         User u = userMapper.selectById(operatorId);
-        return u != null && u.getRole() != null && "admin".equalsIgnoreCase(u.getRole());
+        if (u == null || u.getRole() == null) {
+            return false;
+        }
+        String role = u.getRole();
+        return "admin".equalsIgnoreCase(role) || "counselor".equalsIgnoreCase(role);
     }
 }

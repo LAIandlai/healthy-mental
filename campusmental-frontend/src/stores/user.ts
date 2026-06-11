@@ -4,28 +4,38 @@ import { parseJwt } from '@/utils/jwt'
 
 const TOKEN_KEY = 'token'
 const USER_ID_KEY = 'userId'
-const STUDENT_ID_KEY = 'studentId'
+const LOGIN_ID_KEY = 'loginId'
 
 export const useUserStore = defineStore('user', () => {
   const token = ref<string>(localStorage.getItem(TOKEN_KEY) ?? '')
   const userId = ref<number | null>(
     localStorage.getItem(USER_ID_KEY) ? Number(localStorage.getItem(USER_ID_KEY)) : null
   )
-  const studentId = ref<string>(localStorage.getItem(STUDENT_ID_KEY) ?? '')
+  const loginId = ref<string>(localStorage.getItem(LOGIN_ID_KEY) ?? '')
   const role = ref<string>('')
 
+  // 初始化时检查 token 是否过期
   if (token.value) {
     const payload = parseJwt(token.value)
-    role.value = (payload?.role as string) ?? ''
-    if (!studentId.value && payload?.studentId) {
-      studentId.value = String(payload.studentId)
-      localStorage.setItem(STUDENT_ID_KEY, studentId.value)
+    const now = Math.floor(Date.now() / 1000)
+    if (payload?.exp && payload.exp < now) {
+      // token 已过期，清除
+      clearStoredData()
+      token.value = ''
+      userId.value = null
+      loginId.value = ''
+    } else {
+      role.value = (payload?.role as string) ?? ''
+      if (!loginId.value && payload?.loginId) {
+        loginId.value = String(payload.loginId)
+        localStorage.setItem(LOGIN_ID_KEY, loginId.value)
+      }
     }
   }
 
   const isLoggedIn = computed(() => Boolean(token.value))
 
-  function setUser(newToken: string, fallbackStudentId: string, explicitUserId?: number | null) {
+  function setUser(newToken: string, fallbackLoginId: string, explicitUserId?: number | null) {
     token.value = newToken
     const payload = parseJwt(newToken)
     const parsedUserIdFromToken = payload?.userId ? Number(payload.userId) : null
@@ -33,30 +43,34 @@ export const useUserStore = defineStore('user', () => {
       typeof explicitUserId === 'number' && !Number.isNaN(explicitUserId) ? explicitUserId : null
     const parsedUserId = parsedExplicitUserId ?? parsedUserIdFromToken
     userId.value = parsedUserId
-    studentId.value = payload?.studentId ? String(payload.studentId) : fallbackStudentId
+    loginId.value = payload?.loginId ? String(payload.loginId) : fallbackLoginId
     role.value = payload?.role ? String(payload.role) : ''
 
     localStorage.setItem(TOKEN_KEY, newToken)
     if (parsedUserId !== null && !Number.isNaN(parsedUserId)) {
       localStorage.setItem(USER_ID_KEY, String(parsedUserId))
     }
-    localStorage.setItem(STUDENT_ID_KEY, studentId.value)
+    localStorage.setItem(LOGIN_ID_KEY, loginId.value)
+  }
+
+  function clearStoredData() {
+    localStorage.removeItem(TOKEN_KEY)
+    localStorage.removeItem(USER_ID_KEY)
+    localStorage.removeItem(LOGIN_ID_KEY)
   }
 
   function clearUser() {
     token.value = ''
     userId.value = null
-    studentId.value = ''
+    loginId.value = ''
     role.value = ''
-    localStorage.removeItem(TOKEN_KEY)
-    localStorage.removeItem(USER_ID_KEY)
-    localStorage.removeItem(STUDENT_ID_KEY)
+    clearStoredData()
   }
 
   return {
     token,
     userId,
-    studentId,
+    loginId,
     role,
     isLoggedIn,
     setUser,

@@ -12,6 +12,8 @@ public class Counselor {
     @TableId(type = IdType.AUTO)
     private Long id;
 
+    private Long userId;
+
     private String name;
 
     private String title;

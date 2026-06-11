@@ -58,6 +58,11 @@ public class JwtInterceptor implements HandlerInterceptor {
             }
             Long userId = uid instanceof Number ? ((Number) uid).longValue() : Long.parseLong(uid.toString());
             UserContext.setUserId(userId);
+
+            // 提取角色信息
+            Object roleObj = claims.get("role");
+            String role = roleObj instanceof String ? (String) roleObj : "student";
+            UserContext.setRole(role);
             return true;
         } catch (JwtException | IllegalArgumentException e) {
             writeUnauthorized(response, "token 无效或已过期");

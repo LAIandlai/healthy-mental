@@ -1,6 +1,6 @@
 export interface JwtPayload {
   userId?: number
-  studentId?: string
+  loginId?: string
   role?: string
   [key: string]: unknown
 }

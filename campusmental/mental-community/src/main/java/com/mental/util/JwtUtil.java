@@ -22,7 +22,7 @@ public final class JwtUtil {
     private static final SecretKey KEY = Keys.hmacShaKeyFor(sha256(SECRET));
 
     private static final String CLAIM_USER_ID = "userId";
-    private static final String CLAIM_STUDENT_ID = "studentId";
+    private static final String CLAIM_LOGIN_ID = "loginId";
     private static final String CLAIM_ROLE = "role";
 
     private JwtUtil() {
@@ -36,13 +36,13 @@ public final class JwtUtil {
         }
     }
 
-    public static String generateToken(Long userId, String studentId, String role) {
+    public static String generateToken(Long id, String loginId, String role) {
         Date now = new Date();
         Date exp = new Date(now.getTime() + EXPIRE_MS);
         return Jwts.builder()
-                .setSubject(String.valueOf(userId))
-                .claim(CLAIM_USER_ID, userId)
-                .claim(CLAIM_STUDENT_ID, studentId)
+                .setSubject(String.valueOf(id))
+                .claim(CLAIM_USER_ID, id)
+                .claim(CLAIM_LOGIN_ID, loginId)
                 .claim(CLAIM_ROLE, role)
                 .setIssuedAt(now)
                 .setExpiration(exp)

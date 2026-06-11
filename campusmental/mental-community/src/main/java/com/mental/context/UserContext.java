@@ -8,6 +8,7 @@ import com.mental.common.BusinessException;
 public final class UserContext {
 
     private static final ThreadLocal<Long> currentUser = new ThreadLocal<>();
+    private static final ThreadLocal<String> currentRole = new ThreadLocal<>();
 
     private UserContext() {
     }
@@ -28,7 +29,38 @@ public final class UserContext {
         return id;
     }
 
+    public static void setRole(String role) {
+        currentRole.set(role);
+    }
+
+    public static String getRole() {
+        return currentRole.get();
+    }
+
+    public static String requireRole() {
+        String role = getRole();
+        if (role == null || role.isBlank()) {
+            return "student";
+        }
+        return role;
+    }
+
+    /**
+     * 判断当前用户是否为咨询师角色
+     */
+    public static boolean isCounselor() {
+        return "counselor".equalsIgnoreCase(getRole());
+    }
+
+    /**
+     * 判断当前用户是否为管理员角色
+     */
+    public static boolean isAdmin() {
+        return "admin".equalsIgnoreCase(getRole());
+    }
+
     public static void clear() {
         currentUser.remove();
+        currentRole.remove();
     }
 }

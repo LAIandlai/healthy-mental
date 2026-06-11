@@ -14,10 +14,12 @@ const request = axios.create({
 })
 
 request.interceptors.request.use((config) => {
-  const isLoginApi = config.url?.includes('/api/login')
+  const isPublicApi =
+    config.url?.includes('/api/login') ||
+    config.url?.includes('/api/register')
   const tokenFromStore = useUserStore().token
   const token = tokenFromStore || localStorage.getItem(TOKEN_KEY) || ''
-  if (!isLoginApi && token) {
+  if (!isPublicApi && token) {
     config.headers.Authorization = `Bearer ${token}`
   }
   return config

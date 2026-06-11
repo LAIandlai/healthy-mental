@@ -67,6 +67,7 @@ com\mental\service\impl\RankServiceImpl.class
 com\mental\dto\LoginDTO.class
 com\mental\dto\SendCodeDTO.class
 com\mental\entity\Assessment.class
+com\mental\vo\AppointmentAllVO.class
 com\mental\vo\AppointmentMyVO.class
 com\mental\mq\MessageSender.class
 com\mental\controller\CommentController.class

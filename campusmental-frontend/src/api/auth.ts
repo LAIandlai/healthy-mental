@@ -10,14 +10,14 @@ export interface RegisterVerifyHint {
   lockSeconds?: number
 }
 
-export function loginApi(studentId: string, password: string) {
-  return request.post<any, string>('/api/login', { studentId, password })
+export function loginApi(userId: string, password: string) {
+  return request.post<any, string>('/api/login', { userId, password })
 }
 
-export function sendRegisterCodeApi(studentId: string) {
-  return request.post<any, SendCodeResponse>('/api/register/code', { studentId })
+export function sendRegisterCodeApi(userId: string) {
+  return request.post<any, SendCodeResponse>('/api/register/code', { userId })
 }
 
-export function registerApi(studentId: string, password: string, code: string) {
-  return request.post<any, null>('/api/register', { studentId, password, code })
+export function registerApi(userId: string, password: string, code: string, role?: string) {
+  return request.post<any, null>('/api/register', { userId, password, code, role: role || 'student' })
 }

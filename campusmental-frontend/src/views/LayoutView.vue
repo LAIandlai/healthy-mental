@@ -9,9 +9,10 @@
         @select="handleMenuSelect"
       >
         <el-menu-item index="/">首页</el-menu-item>
-        <el-menu-item index="/assessment">心理测评</el-menu-item>
+        <el-menu-item v-if="userStore.role !== 'counselor' && userStore.role !== 'admin'" index="/assessment">心理测评</el-menu-item>
         <el-menu-item index="/rank">排行榜</el-menu-item>
-        <el-menu-item index="/counselor">预约咨询</el-menu-item>
+        <el-menu-item v-if="userStore.role === 'counselor' || userStore.role === 'admin'" index="/counselor-appointments">预约管理</el-menu-item>
+        <el-menu-item v-else index="/counselor">预约咨询</el-menu-item>
         <el-menu-item index="/profile">个人中心</el-menu-item>
       </el-menu>
     </el-header>
@@ -24,12 +25,17 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useUserStore } from '@/stores/user'
 
 const route = useRoute()
 const router = useRouter()
+const userStore = useUserStore()
 const activeMenu = computed(() => {
   if (route.path.startsWith('/post/')) {
     return '/'
+  }
+  if (route.path.startsWith('/counselor-appointments')) {
+    return '/counselor-appointments'
   }
   return route.path
 })

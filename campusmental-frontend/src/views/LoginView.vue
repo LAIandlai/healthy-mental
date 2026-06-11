@@ -7,8 +7,8 @@
       <el-tabs v-model="activeTab">
         <el-tab-pane label="登录" name="login">
           <el-form :model="loginForm" @submit.prevent>
-            <el-form-item label="学号">
-              <el-input v-model="loginForm.studentId" placeholder="请输入学号" clearable />
+            <el-form-item label="用户ID">
+              <el-input v-model="loginForm.userId" placeholder="请输入用户ID" clearable />
             </el-form-item>
             <el-form-item label="密码">
               <el-input
@@ -26,8 +26,14 @@
         </el-tab-pane>
         <el-tab-pane label="注册" name="register">
           <el-form :model="registerForm" @submit.prevent>
-            <el-form-item label="学号">
-              <el-input v-model="registerForm.studentId" placeholder="请输入学号" clearable />
+            <el-form-item label="角色">
+              <el-radio-group v-model="registerForm.role">
+                <el-radio value="student">学生</el-radio>
+                <el-radio value="counselor">心理咨询师</el-radio>
+              </el-radio-group>
+            </el-form-item>
+            <el-form-item label="用户ID">
+              <el-input v-model="registerForm.userId" placeholder="请输入用户ID" clearable />
             </el-form-item>
             <el-form-item label="密码">
               <el-input
@@ -41,7 +47,7 @@
             <el-form-item label="验证码">
               <div class="code-row">
                 <el-input v-model="registerForm.code" placeholder="请输入验证码" clearable />
-                <el-button :disabled="codeCountdown > 0" @click="sendCode">
+                <el-button native-type="button" :disabled="codeCountdown > 0" @click="sendCode">
                   {{ codeCountdown > 0 ? `${codeCountdown}s后重试` : '发送验证码' }}
                 </el-button>
               </div>
@@ -84,25 +90,26 @@ let timer: ReturnType<typeof setInterval> | null = null
 type ApiRequestError = Error & { code?: number; data?: unknown }
 
 const loginForm = reactive({
-  studentId: '',
+  userId: '',
   password: ''
 })
 
 const registerForm = reactive({
-  studentId: '',
+  userId: '',
   password: '',
-  code: ''
+  code: '',
+  role: 'student'
 })
 
 const handleLogin = async () => {
-  if (!loginForm.studentId.trim() || !loginForm.password.trim()) {
-    ElMessage.warning('请输入学号和密码')
+  if (!loginForm.userId.trim() || !loginForm.password.trim()) {
+    ElMessage.warning('请输入用户ID和密码')
     return
   }
   loginLoading.value = true
   try {
-    const token = await loginApi(loginForm.studentId.trim(), loginForm.password.trim())
-    userStore.setUser(token, loginForm.studentId.trim(), null)
+    const token = await loginApi(loginForm.userId.trim(), loginForm.password.trim())
+    userStore.setUser(token, loginForm.userId.trim(), null)
     wsService.connect()
     ElMessage.success('登录成功')
     router.push('/')
@@ -130,19 +137,30 @@ const startCodeCountdown = (seconds: number) => {
 }
 
 const sendCode = async () => {
-  if (!registerForm.studentId.trim()) {
-    ElMessage.warning('请先输入学号')
+  if (!registerForm.userId.trim()) {
+    ElMessage.warning('请先输入用户ID')
     return
   }
-  const res = await sendRegisterCodeApi(registerForm.studentId.trim())
-  simulatedCode.value = res.code
-  verifyHintText.value = ''
-  startCodeCountdown(60)
-  ElMessage.success('验证码已生成（模拟）')
+  try {
+    const res = await sendRegisterCodeApi(registerForm.userId.trim())
+    simulatedCode.value = res.code
+    verifyHintText.value = ''
+    startCodeCountdown(60)
+    ElMessage.success('验证码已生成（模拟）')
+  } catch (err: any) {
+    console.error('发送验证码失败:', err)
+    if (err?.code === 400) {
+      ElMessage.error(err.message || '请求参数有误')
+    } else if (!err?.response) {
+      ElMessage.error('网络连接失败，请检查后端服务是否启动')
+    } else {
+      ElMessage.error(err?.response?.data?.message || err.message || '发送验证码失败')
+    }
+  }
 }
 
 const handleRegister = async () => {
-  if (!registerForm.studentId.trim() || !registerForm.password.trim() || !registerForm.code.trim()) {
+  if (!registerForm.userId.trim() || !registerForm.password.trim() || !registerForm.code.trim()) {
     ElMessage.warning('请完整填写注册信息')
     return
   }
@@ -153,15 +171,17 @@ const handleRegister = async () => {
   registerLoading.value = true
   try {
     await registerApi(
-      registerForm.studentId.trim(),
+      registerForm.userId.trim(),
       registerForm.password.trim(),
-      registerForm.code.trim()
+      registerForm.code.trim(),
+      registerForm.role
     )
     ElMessage.success('注册成功，请登录')
     activeTab.value = 'login'
-    loginForm.studentId = registerForm.studentId.trim()
+    loginForm.userId = registerForm.userId.trim()
     loginForm.password = ''
     registerForm.code = ''
+    registerForm.role = 'student'
     verifyHintText.value = ''
   } catch (error) {
     const apiError = error as ApiRequestError

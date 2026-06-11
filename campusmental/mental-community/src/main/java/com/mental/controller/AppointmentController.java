@@ -7,6 +7,7 @@ import com.mental.dto.AppointmentUpdateDTO;
 import com.mental.entity.Appointment;
 import com.mental.common.BusinessException;
 import com.mental.service.AppointmentService;
+import com.mental.vo.AppointmentAllVO;
 import com.mental.vo.AppointmentMyVO;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -48,5 +49,17 @@ public class AppointmentController {
     public Result<List<AppointmentMyVO>> myAppointments() {
         Long userId = UserContext.requireUserId();
         return Result.success(appointmentService.listMyAppointments(userId));
+    }
+
+    /**
+     * 咨询师/管理员查看所有预约
+     */
+    @GetMapping("/all")
+    public Result<List<AppointmentAllVO>> allAppointments() {
+        String role = UserContext.requireRole();
+        if (!"counselor".equals(role) && !"admin".equals(role)) {
+            throw new BusinessException("无权查看所有预约，仅咨询师和管理员可访问");
+        }
+        return Result.success(appointmentService.listAllAppointments());
     }
 }

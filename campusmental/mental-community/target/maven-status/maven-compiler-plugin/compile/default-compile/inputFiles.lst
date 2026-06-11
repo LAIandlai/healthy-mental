@@ -65,6 +65,7 @@ D:\healthy-mental\campusmental\mental-community\src\main\java\com\mental\config\
 D:\healthy-mental\campusmental\mental-community\src\main\java\com\mental\mapper\CounselorSlotMapper.java
 D:\healthy-mental\campusmental\mental-community\src\main\java\com\mental\service\LikeService.java
 D:\healthy-mental\campusmental\mental-community\src\main\java\com\mental\mapper\UserMapper.java
+D:\healthy-mental\campusmental\mental-community\src\main\java\com\mental\vo\AppointmentAllVO.java
 D:\healthy-mental\campusmental\mental-community\src\main\java\com\mental\service\impl\CommentServiceImpl.java
 D:\healthy-mental\campusmental\mental-community\src\main\java\com\mental\vo\CodeVO.java
 D:\healthy-mental\campusmental\mental-community\src\main\java\com\mental\dto\AppointmentDTO.java

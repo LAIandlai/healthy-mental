@@ -3,7 +3,7 @@
     <h2>个人中心</h2>
     <el-descriptions :column="1" border>
       <el-descriptions-item label="用户ID">{{ userStore.userId ?? '-' }}</el-descriptions-item>
-      <el-descriptions-item label="学号">{{ userStore.studentId || '-' }}</el-descriptions-item>
+      <el-descriptions-item label="用户ID">{{ userStore.loginId || '-' }}</el-descriptions-item>
       <el-descriptions-item label="角色">{{ userStore.role || '-' }}</el-descriptions-item>
     </el-descriptions>
 
@@ -14,44 +14,54 @@
     </div>
 
     <el-divider />
-    <h3>我的预约</h3>
-    <el-button type="primary" plain style="margin-bottom: 12px" @click="loadMyAppointments">
-      刷新
-    </el-button>
-    <el-table v-loading="listLoading" :data="myAppointments" border>
-      <el-table-column prop="id" label="预约ID" width="100" />
-      <el-table-column prop="counselorName" label="咨询师" width="140" />
-      <el-table-column label="时段" min-width="220">
-        <template #default="{ row }">
-          {{ row.slotDate || '-' }} {{ row.startTime || '--:--' }} - {{ row.endTime || '--:--' }}
-        </template>
-      </el-table-column>
-      <el-table-column prop="orderNo" label="预约单号" min-width="200" />
-      <el-table-column label="状态" width="120">
-        <template #default="{ row }">{{ statusText(row.status) }}</template>
-      </el-table-column>
-      <el-table-column prop="createTime" label="创建时间" min-width="180" />
-      <el-table-column label="操作" width="170">
-        <template #default="{ row }">
-          <el-button
-            link
-            type="primary"
-            :disabled="row.status !== 0"
-            @click="submitStatusUpdate(row.id, 1)"
-          >
-            标记完成
-          </el-button>
-          <el-button
-            link
-            type="danger"
-            :disabled="row.status !== 0"
-            @click="submitStatusUpdate(row.id, 2)"
-          >
-            取消
-          </el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+    <!-- 学生：显示「我的预约」 -->
+    <template v-if="userStore.role !== 'counselor' && userStore.role !== 'admin'">
+      <h3>我的预约</h3>
+      <el-button type="primary" plain style="margin-bottom: 12px" @click="loadMyAppointments">
+        刷新
+      </el-button>
+      <el-table v-loading="listLoading" :data="myAppointments" border>
+        <el-table-column prop="id" label="预约ID" width="100" />
+        <el-table-column prop="counselorName" label="咨询师" width="140" />
+        <el-table-column label="时段" min-width="220">
+          <template #default="{ row }">
+            {{ row.slotDate || '-' }} {{ row.startTime || '--:--' }} - {{ row.endTime || '--:--' }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="orderNo" label="预约单号" min-width="200" />
+        <el-table-column label="状态" width="120">
+          <template #default="{ row }">{{ statusText(row.status) }}</template>
+        </el-table-column>
+        <el-table-column prop="createTime" label="创建时间" min-width="180" />
+        <el-table-column label="操作" width="170">
+          <template #default="{ row }">
+            <el-button
+              link
+              type="primary"
+              :disabled="row.status !== 0"
+              @click="submitStatusUpdate(row.id, 1)"
+            >
+              标记完成
+            </el-button>
+            <el-button
+              link
+              type="danger"
+              :disabled="row.status !== 0"
+              @click="submitStatusUpdate(row.id, 2)"
+            >
+              取消
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </template>
+    <!-- 咨询师：显示跳转到预约管理 -->
+    <div v-else>
+      <h3>预约管理</h3>
+      <el-button type="primary" plain @click="$router.push('/counselor-appointments')">
+        前往预约管理页面
+      </el-button>
+    </div>
   </div>
 </template>
 

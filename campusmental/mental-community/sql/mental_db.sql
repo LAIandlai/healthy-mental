@@ -20,7 +20,7 @@ DROP TABLE IF EXISTS `user`;
 -- 1. 用户表
 CREATE TABLE `user` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
-    `student_id` VARCHAR(32) NOT NULL COMMENT '学号',
+    `user_id` VARCHAR(32) NOT NULL COMMENT '用户ID（登录用）',
     `nickname` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '昵称',
     `password` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '密码(加密存储)，简易登录可为空串',
     `avatar` VARCHAR(512) DEFAULT NULL COMMENT '头像URL',
@@ -28,7 +28,7 @@ CREATE TABLE `user` (
     `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_student_id` (`student_id`)
+    UNIQUE KEY `uk_user_id` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户表';
 
 -- 2. 倾诉帖表
@@ -76,11 +76,14 @@ CREATE TABLE `comment` (
 -- 5. 心理咨询师表
 CREATE TABLE `counselor` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `user_id` BIGINT DEFAULT NULL COMMENT '关联用户ID',
     `name` VARCHAR(64) NOT NULL COMMENT '姓名',
     `title` VARCHAR(128) DEFAULT NULL COMMENT '职称/头衔',
     `avatar` VARCHAR(512) DEFAULT NULL COMMENT '头像URL',
     `description` TEXT COMMENT '简介',
-    PRIMARY KEY (`id`)
+    PRIMARY KEY (`id`),
+    KEY `idx_counselor_user_id` (`user_id`),
+    CONSTRAINT `fk_counselor_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='心理咨询师表';
 
 -- 6. 咨询师时段表
@@ -130,14 +133,19 @@ SET FOREIGN_KEY_CHECKS = 1;
 
 -- ========== 示例数据 ==========
 -- 2 个学生（密码为占位密文，实际应使用 BCrypt 等加密后入库）
-INSERT INTO `user` (`id`, `student_id`, `nickname`, `password`, `avatar`, `role`, `create_time`, `update_time`) VALUES
+INSERT INTO `user` (`id`, `user_id`, `nickname`, `password`, `avatar`, `role`, `create_time`, `update_time`) VALUES
 (1, '2021001001', '林晓晨', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', NULL, 'student', '2026-04-01 10:00:00', '2026-04-01 10:00:00'),
 (2, '2021002002', '周子墨', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', NULL, 'student', '2026-04-02 11:00:00', '2026-04-02 11:00:00');
 
--- 2 个咨询师
-INSERT INTO `counselor` (`id`, `name`, `title`, `avatar`, `description`) VALUES
-(1, '王心怡', '国家二级心理咨询师', NULL, '擅长情绪管理与学业压力疏导。'),
-(2, '陈远', '注册心理师', NULL, '擅长人际关系与焦虑议题。');
+-- 2 个咨询师用户（密码同为学生密码密文）
+INSERT INTO `user` (`id`, `user_id`, `nickname`, `password`, `avatar`, `role`, `create_time`, `update_time`) VALUES
+(3, 'counselor001', '王心怡', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', NULL, 'counselor', '2026-04-01 10:00:00', '2026-04-01 10:00:00'),
+(4, 'counselor002', '陈远', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', NULL, 'counselor', '2026-04-01 10:00:00', '2026-04-01 10:00:00');
+
+-- 2 个咨询师（关联用户记录）
+INSERT INTO `counselor` (`id`, `user_id`, `name`, `title`, `avatar`, `description`) VALUES
+(1, 3, '王心怡', '国家二级心理咨询师', NULL, '擅长情绪管理与学业压力疏导。'),
+(2, 4, '陈远', '注册心理师', NULL, '擅长人际关系与焦虑议题。');
 
 -- 2 个时段
 INSERT INTO `counselor_slot` (`id`, `counselor_id`, `slot_date`, `start_time`, `end_time`, `max_count`, `reserved_count`) VALUES
@@ -147,3 +155,14 @@ INSERT INTO `counselor_slot` (`id`, `counselor_id`, `slot_date`, `start_time`, `
 -- 1 条帖子
 INSERT INTO `post` (`id`, `user_id`, `is_anonymous`, `title`, `content`, `like_count`, `comment_count`, `create_time`) VALUES
 (1, 1, 0, '最近考试压力有点大', '想和大家聊聊怎么调节复习节奏，有时会失眠。', 0, 0, '2026-04-10 15:30:00');
+
+-- ========== 数据库迁移 SQL（已有数据库升级时执行） ==========
+-- 迁移1：counselor 表添加 user_id 关联
+-- ALTER TABLE `counselor` ADD COLUMN `user_id` BIGINT DEFAULT NULL COMMENT '关联用户ID' AFTER `id`;
+-- ALTER TABLE `counselor` ADD KEY `idx_counselor_user_id` (`user_id`);
+-- ALTER TABLE `counselor` ADD CONSTRAINT `fk_counselor_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE SET NULL;
+--
+-- 迁移2：user 表 student_id 重命名为 user_id
+-- ALTER TABLE `user` CHANGE COLUMN `student_id` `user_id` VARCHAR(32) NOT NULL COMMENT '用户ID（登录用）';
+-- ALTER TABLE `user` DROP INDEX `uk_student_id`;
+-- ALTER TABLE `user` ADD UNIQUE KEY `uk_user_id` (`user_id`);
