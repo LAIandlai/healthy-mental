@@ -1,0 +1,45 @@
+import axios from 'axios';
+import { ElMessage } from 'element-plus';
+import router from '@/router';
+import { useUserStore } from '@/stores/user';
+import { logout } from '@/utils/auth';
+const TOKEN_KEY = 'token';
+const request = axios.create({
+    baseURL: '',
+    timeout: 10000
+});
+request.interceptors.request.use((config) => {
+    const isLoginApi = config.url?.includes('/api/login');
+    const tokenFromStore = useUserStore().token;
+    const token = tokenFromStore || localStorage.getItem(TOKEN_KEY) || '';
+    if (!isLoginApi && token) {
+        config.headers.Authorization = `Bearer ${token}`;
+    }
+    return config;
+});
+request.interceptors.response.use((response) => {
+    const result = response.data;
+    if (typeof result?.code === 'number') {
+        if (result.code !== 200) {
+            ElMessage.error(result.message || '请求失败');
+            const apiError = new Error(result.message || '请求失败');
+            apiError.code = result.code;
+            apiError.data = result.data;
+            return Promise.reject(apiError);
+        }
+        return result.data;
+    }
+    return response.data;
+}, (error) => {
+    if (error.response?.status === 401) {
+        ElMessage.error('登录状态已失效，请重新登录');
+        logout();
+        router.push('/login');
+    }
+    else {
+        ElMessage.error(error?.response?.data?.message || error.message || '网络异常');
+    }
+    return Promise.reject(error);
+});
+export default request;
+//# sourceMappingURL=request.js.map
