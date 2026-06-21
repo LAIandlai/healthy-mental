@@ -68,6 +68,11 @@ export function setupRouterGuard(router: Router) {
       return
     }
 
+    if (to.path === '/counselor-slots' && !isCounselor) {
+      next('/')
+      return
+    }
+
     if (to.path === '/counselor' && isCounselor) {
       next('/counselor-appointments')
       return

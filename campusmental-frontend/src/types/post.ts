@@ -33,6 +33,10 @@ export interface PostDetailVO {
   createTime: string
   author: AuthorVO
   comments?: CommentVO[]
+  isFollowed?: boolean
+  isFavorited?: boolean
+  authorFollowingCount?: number
+  authorFollowerCount?: number
 }
 
 export interface CreatePostPayload {

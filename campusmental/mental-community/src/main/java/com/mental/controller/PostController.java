@@ -45,4 +45,12 @@ public class PostController {
     public Result<PostDetailVO> detail(@PathVariable Long postId) {
         return Result.success(postService.getDetail(postId));
     }
+
+    @GetMapping("/my/list")
+    public Result<Page<PostVO>> myPosts(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        Long userId = UserContext.requireUserId();
+        return Result.success(postService.listMyPosts(userId, page, size));
+    }
 }

@@ -15,7 +15,6 @@ import com.mental.context.UserContext;
 import com.mental.vo.CodeVO;
 import com.mental.vo.RegisterVerifyHintVO;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -47,7 +46,6 @@ public class LoginController {
     private final UserMapper userMapper;
     private final CounselorMapper counselorMapper;
     private final StringRedisTemplate stringRedisTemplate;
-    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     public LoginController(UserMapper userMapper, CounselorMapper counselorMapper,
                           StringRedisTemplate stringRedisTemplate) {
@@ -63,7 +61,7 @@ public class LoginController {
         if (user == null) {
             throw new BusinessException("用户ID或密码错误");
         }
-        if (!passwordEncoder.matches(dto.getPassword(), user.getPassword())) {
+        if (!dto.getPassword().equals(user.getPassword())) {
             throw new BusinessException("用户ID或密码错误");
         }
 
@@ -143,7 +141,7 @@ public class LoginController {
         user.setUserId(dto.getUserId());
         user.setNickname(("counselor".equals(role) ? "咨询师" : "同学") + dto.getUserId());
         user.setRole(role);
-        user.setPassword(passwordEncoder.encode(dto.getPassword()));
+        user.setPassword(dto.getPassword());
         userMapper.insert(user);
 
         // 注册为咨询师时，同步创建咨询师档案

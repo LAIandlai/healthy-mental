@@ -132,15 +132,15 @@ CREATE TABLE `assessment` (
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ========== 示例数据 ==========
--- 2 个学生（密码为占位密文，实际应使用 BCrypt 等加密后入库）
+-- 2 个学生
 INSERT INTO `user` (`id`, `user_id`, `nickname`, `password`, `avatar`, `role`, `create_time`, `update_time`) VALUES
-(1, '2021001001', '林晓晨', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', NULL, 'student', '2026-04-01 10:00:00', '2026-04-01 10:00:00'),
-(2, '2021002002', '周子墨', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', NULL, 'student', '2026-04-02 11:00:00', '2026-04-02 11:00:00');
+(1, '2021001001', '林晓晨', '123456', NULL, 'student', '2026-04-01 10:00:00', '2026-04-01 10:00:00'),
+(2, '2021002002', '周子墨', '123456', NULL, 'student', '2026-04-02 11:00:00', '2026-04-02 11:00:00');
 
--- 2 个咨询师用户（密码同为学生密码密文）
+-- 2 个咨询师用户
 INSERT INTO `user` (`id`, `user_id`, `nickname`, `password`, `avatar`, `role`, `create_time`, `update_time`) VALUES
-(3, 'counselor001', '王心怡', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', NULL, 'counselor', '2026-04-01 10:00:00', '2026-04-01 10:00:00'),
-(4, 'counselor002', '陈远', '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', NULL, 'counselor', '2026-04-01 10:00:00', '2026-04-01 10:00:00');
+(3, 'counselor001', '王心怡', '123456', NULL, 'counselor', '2026-04-01 10:00:00', '2026-04-01 10:00:00'),
+(4, 'counselor002', '陈远', '123456', NULL, 'counselor', '2026-04-01 10:00:00', '2026-04-01 10:00:00');
 
 -- 2 个咨询师（关联用户记录）
 INSERT INTO `counselor` (`id`, `user_id`, `name`, `title`, `avatar`, `description`) VALUES

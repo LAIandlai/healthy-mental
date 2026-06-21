@@ -3,6 +3,7 @@ package com.mental.service.impl;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.mental.dto.CommentCreateDTO;
+import com.mental.dto.PostCountUpdateDTO;
 import com.mental.entity.Comment;
 import com.mental.entity.Post;
 import com.mental.entity.User;
@@ -10,6 +11,8 @@ import com.mental.common.BusinessException;
 import com.mental.mapper.CommentMapper;
 import com.mental.mapper.PostMapper;
 import com.mental.mapper.UserMapper;
+import com.mental.mq.MessageSender;
+import com.mental.service.CacheService;
 import com.mental.service.CommentService;
 import com.mental.vo.CommentVO;
 import com.mental.websocket.MentalWebSocketHandler;
@@ -29,13 +32,19 @@ public class CommentServiceImpl implements CommentService {
     private final PostMapper postMapper;
     private final UserMapper userMapper;
     private final MentalWebSocketHandler mentalWebSocketHandler;
+    private final MessageSender messageSender;
+    private final CacheService cacheService;
 
     public CommentServiceImpl(CommentMapper commentMapper, PostMapper postMapper, UserMapper userMapper,
-                              MentalWebSocketHandler mentalWebSocketHandler) {
+                              MentalWebSocketHandler mentalWebSocketHandler,
+                              MessageSender messageSender,
+                              CacheService cacheService) {
         this.commentMapper = commentMapper;
         this.postMapper = postMapper;
         this.userMapper = userMapper;
         this.mentalWebSocketHandler = mentalWebSocketHandler;
+        this.messageSender = messageSender;
+        this.cacheService = cacheService;
     }
 
     @Override
@@ -52,10 +61,15 @@ public class CommentServiceImpl implements CommentService {
         comment.setContent(dto.getContent());
         commentMapper.insert(comment);
 
-        postMapper.update(null,
-                Wrappers.<Post>lambdaUpdate()
-                        .eq(Post::getId, dto.getPostId())
-                        .setSql("comment_count = comment_count + 1"));
+        // Cache Aside: 第一删 — 立即清除帖子缓存
+        cacheService.evictPostCache(dto.getPostId());
+
+        // 异步 MQ: 计数更新 DB + 延迟第二删
+        PostCountUpdateDTO msg = new PostCountUpdateDTO();
+        msg.setPostId(dto.getPostId());
+        msg.setType("comment");
+        msg.setDelta(1);
+        messageSender.sendPostCountUpdate(msg);
 
         Long authorId = post.getUserId();
         if (authorId != null && !authorId.equals(userId)) {

@@ -11,11 +11,15 @@ import com.mental.common.BusinessException;
 import com.mental.mapper.CommentMapper;
 import com.mental.mapper.PostMapper;
 import com.mental.mapper.UserMapper;
+import com.mental.service.FavoriteService;
+import com.mental.service.FollowService;
 import com.mental.service.PostService;
 import com.mental.vo.AuthorVO;
 import com.mental.vo.CommentVO;
 import com.mental.vo.PostDetailVO;
 import com.mental.vo.PostVO;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.Collections;
@@ -24,19 +28,35 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+
 @Service
 public class PostServiceImpl implements PostService {
 
+    private static final Logger log = LoggerFactory.getLogger(PostServiceImpl.class);
     private static final String ANONYMOUS_DISPLAY = "匿名用户";
 
     private final PostMapper postMapper;
     private final UserMapper userMapper;
     private final CommentMapper commentMapper;
+    private final FollowService followService;
+    private final FavoriteService favoriteService;
+    private final CacheServiceImpl cacheServiceImpl;
 
-    public PostServiceImpl(PostMapper postMapper, UserMapper userMapper, CommentMapper commentMapper) {
+    private static final ObjectMapper objectMapper = new ObjectMapper()
+            .registerModule(new JavaTimeModule());
+
+    public PostServiceImpl(PostMapper postMapper, UserMapper userMapper, CommentMapper commentMapper,
+                           FollowService followService, FavoriteService favoriteService,
+                           CacheServiceImpl cacheServiceImpl) {
         this.postMapper = postMapper;
         this.userMapper = userMapper;
         this.commentMapper = commentMapper;
+        this.followService = followService;
+        this.favoriteService = favoriteService;
+        this.cacheServiceImpl = cacheServiceImpl;
     }
 
     @Override
@@ -53,11 +73,30 @@ public class PostServiceImpl implements PostService {
         post.setLikeCount(0);
         post.setCommentCount(0);
         postMapper.insert(post);
+
+        // 清除列表缓存，让下次请求走 DB 获取最新数据
+        cacheServiceImpl.postListCachePatternEvict();
+
         return post;
     }
 
     @Override
     public Page<PostVO> listPosts(int page, int size) {
+        // === Cache Aside 读路径 ===
+        String cacheKey = CacheServiceImpl.postListCacheKey(page, size);
+        String cached = cacheServiceImpl.getPostListCache(cacheKey);
+        if (cached != null) {
+            try {
+                Page<PostVO> cachedPage = objectMapper.readValue(cached, new TypeReference<Page<PostVO>>() {});
+                if (cachedPage != null) {
+                    return cachedPage;
+                }
+            } catch (Exception e) {
+                log.warn("反序列化帖子列表缓存失败，回源 DB", e);
+            }
+        }
+
+        // 缓存未命中 → 查 DB
         Page<Post> mpPage = new Page<>(page, size);
         postMapper.selectPage(mpPage, Wrappers.<Post>lambdaQuery().orderByDesc(Post::getCreateTime));
 
@@ -65,11 +104,64 @@ public class PostServiceImpl implements PostService {
 
         Page<PostVO> voPage = new Page<>(mpPage.getCurrent(), mpPage.getSize(), mpPage.getTotal());
         voPage.setRecords(mpPage.getRecords().stream().map(p -> toPostVO(p, nicknameMap)).collect(Collectors.toList()));
+
+        // 写 Redis
+        try {
+            String json = objectMapper.writeValueAsString(voPage);
+            cacheServiceImpl.setPostListCache(cacheKey, json, CacheServiceImpl.POST_LIST_TTL_SECONDS);
+        } catch (Exception e) {
+            log.warn("序列化帖子列表缓存失败", e);
+        }
+
+        return voPage;
+    }
+
+    @Override
+    public Page<PostVO> listMyPosts(Long userId, int page, int size) {
+        // 个人帖子列表不缓存（实时性要求高 + 访问频次低）
+        Page<Post> mpPage = new Page<>(page, size);
+        postMapper.selectPage(mpPage, Wrappers.<Post>lambdaQuery()
+                .eq(Post::getUserId, userId)
+                .orderByDesc(Post::getCreateTime));
+
+        Map<Long, String> nicknameMap = buildNicknameMap(mpPage.getRecords());
+        Page<PostVO> voPage = new Page<>(mpPage.getCurrent(), mpPage.getSize(), mpPage.getTotal());
+        voPage.setRecords(mpPage.getRecords().stream().map(p -> toPostVO(p, nicknameMap)).collect(Collectors.toList()));
         return voPage;
     }
 
     @Override
     public PostDetailVO getDetail(Long postId) {
+        // === Cache Aside 读路径 ===
+        String cached = cacheServiceImpl.getPostDetailCache(postId);
+        if (cached != null) {
+            try {
+                PostDetailVO vo = objectMapper.readValue(cached, PostDetailVO.class);
+                if (vo != null) {
+                    // 关注/收藏状态实时性要求高，覆盖为最新值
+                    overrideRealtimeStatus(vo);
+                    return vo;
+                }
+            } catch (Exception e) {
+                log.warn("反序列化帖子详情缓存失败，回源 DB", e);
+            }
+        }
+
+        // 缓存未命中 → 查 DB
+        PostDetailVO vo = buildDetailFromDb(postId);
+
+        // 写 Redis
+        try {
+            String json = objectMapper.writeValueAsString(vo);
+            cacheServiceImpl.setPostDetailCache(postId, json);
+        } catch (Exception e) {
+            log.warn("序列化帖子详情缓存失败", e);
+        }
+
+        return vo;
+    }
+
+    private PostDetailVO buildDetailFromDb(Long postId) {
         Post post = postMapper.selectById(postId);
         if (post == null) {
             throw new BusinessException("帖子不存在");
@@ -99,6 +191,18 @@ public class PostServiceImpl implements PostService {
         }
         vo.setAuthor(author);
 
+        // 关注/收藏状态
+        Long currentUserId = tryGetCurrentUserId();
+        if (currentUserId != null) {
+            vo.setIsFollowed(followService.isFollowing(currentUserId, post.getUserId()));
+            vo.setIsFavorited(favoriteService.isFavorited(currentUserId, postId));
+        } else {
+            vo.setIsFollowed(false);
+            vo.setIsFavorited(false);
+        }
+        vo.setAuthorFollowingCount(followService.countFollowing(post.getUserId()));
+        vo.setAuthorFollowerCount(followService.countFollowers(post.getUserId()));
+
         List<Comment> comments = commentMapper.selectList(
                 Wrappers.<Comment>lambdaQuery().eq(Comment::getPostId, postId).orderByAsc(Comment::getCreateTime));
         if (comments.isEmpty()) {
@@ -120,6 +224,24 @@ public class PostServiceImpl implements PostService {
         }).collect(Collectors.toList()));
 
         return vo;
+    }
+
+    /** 覆盖缓存中的实时状态字段（关注/收藏） */
+    private void overrideRealtimeStatus(PostDetailVO vo) {
+        Long currentUserId = tryGetCurrentUserId();
+        if (currentUserId != null && vo.getAuthor() != null && vo.getAuthor().getUserId() != null) {
+            vo.setIsFollowed(followService.isFollowing(currentUserId, vo.getAuthor().getUserId()));
+            vo.setIsFavorited(favoriteService.isFavorited(currentUserId, vo.getId()));
+        }
+    }
+
+    /** 尝试获取当前用户ID（没有登录信息时返回 null） */
+    private Long tryGetCurrentUserId() {
+        try {
+            return UserContext.requireUserId();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private Map<Long, String> buildNicknameMap(List<Post> posts) {

@@ -12,5 +12,7 @@ public interface PostService {
 
     Page<PostVO> listPosts(int page, int size);
 
+    Page<PostVO> listMyPosts(Long userId, int page, int size);
+
     PostDetailVO getDetail(Long postId);
 }

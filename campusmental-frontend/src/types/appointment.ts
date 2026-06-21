@@ -30,6 +30,15 @@ export interface AppointmentItem {
   endTime?: string
 }
 
+/** 创建/更新时段请求体 */
+export interface CounselorSlotDTO {
+  id?: number
+  slotDate: string
+  startTime: string
+  endTime: string
+  maxCount: number
+}
+
 /**
  * 咨询师端查看所有预约（含学生信息）
  */

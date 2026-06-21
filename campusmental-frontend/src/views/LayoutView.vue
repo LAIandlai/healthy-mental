@@ -12,6 +12,7 @@
         <el-menu-item v-if="userStore.role !== 'counselor' && userStore.role !== 'admin'" index="/assessment">心理测评</el-menu-item>
         <el-menu-item index="/rank">排行榜</el-menu-item>
         <el-menu-item v-if="userStore.role === 'counselor' || userStore.role === 'admin'" index="/counselor-appointments">预约管理</el-menu-item>
+        <el-menu-item v-if="userStore.role === 'counselor' || userStore.role === 'admin'" index="/counselor-slots">时段管理</el-menu-item>
         <el-menu-item v-else index="/counselor">预约咨询</el-menu-item>
         <el-menu-item index="/profile">个人中心</el-menu-item>
       </el-menu>

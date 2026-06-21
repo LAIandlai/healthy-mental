@@ -25,4 +25,16 @@ public class PostDetailVO {
     private AuthorVO author;
 
     private List<CommentVO> comments;
+
+    /** 当前用户是否已关注帖子作者 */
+    private Boolean isFollowed;
+
+    /** 当前用户是否已收藏该帖子 */
+    private Boolean isFavorited;
+
+    /** 作者关注数 */
+    private Long authorFollowingCount;
+
+    /** 作者粉丝数 */
+    private Long authorFollowerCount;
 }

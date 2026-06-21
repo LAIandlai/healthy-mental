@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 @EnableTransactionManagement
 @EnableScheduling
 @EnableRabbit
-public class MentalCommunityApplication {
+public class   MentalCommunityApplication {
 
     public static void main(String[] args) {
         SpringApplication.run(MentalCommunityApplication.class, args);

@@ -13,3 +13,7 @@ export function getPostListApi(page: number, size: number) {
 export function getPostDetailApi(postId: number) {
   return request.get<any, PostDetailVO>(`/api/post/${postId}`)
 }
+
+export function getMyPostsApi(page: number, size: number) {
+  return request.get<any, PageData<PostVO>>('/api/post/my/list', { params: { page, size } })
+}

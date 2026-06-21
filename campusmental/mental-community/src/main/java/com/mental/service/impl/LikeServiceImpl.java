@@ -1,11 +1,14 @@
 package com.mental.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.mental.dto.PostCountUpdateDTO;
 import com.mental.entity.LikeRecord;
 import com.mental.entity.Post;
 import com.mental.common.BusinessException;
 import com.mental.mapper.LikeRecordMapper;
 import com.mental.mapper.PostMapper;
+import com.mental.mq.MessageSender;
+import com.mental.service.CacheService;
 import com.mental.service.LikeService;
 import com.mental.websocket.MentalWebSocketHandler;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -24,15 +27,21 @@ public class LikeServiceImpl implements LikeService {
     private final PostMapper postMapper;
     private final StringRedisTemplate stringRedisTemplate;
     private final MentalWebSocketHandler mentalWebSocketHandler;
+    private final MessageSender messageSender;
+    private final CacheService cacheService;
 
     public LikeServiceImpl(LikeRecordMapper likeRecordMapper,
                            PostMapper postMapper,
                            StringRedisTemplate stringRedisTemplate,
-                           MentalWebSocketHandler mentalWebSocketHandler) {
+                           MentalWebSocketHandler mentalWebSocketHandler,
+                           MessageSender messageSender,
+                           CacheService cacheService) {
         this.likeRecordMapper = likeRecordMapper;
         this.postMapper = postMapper;
         this.stringRedisTemplate = stringRedisTemplate;
         this.mentalWebSocketHandler = mentalWebSocketHandler;
+        this.messageSender = messageSender;
+        this.cacheService = cacheService;
     }
 
     @Override
@@ -61,11 +70,18 @@ public class LikeServiceImpl implements LikeService {
             stringRedisTemplate.opsForValue().set(key, "1", 7, TimeUnit.DAYS);
             return;
         }
-        postMapper.update(null,
-                Wrappers.<Post>lambdaUpdate()
-                        .eq(Post::getId, postId)
-                        .setSql("like_count = like_count + 1"));
         stringRedisTemplate.opsForValue().set(key, "1", 7, TimeUnit.DAYS);
+
+        // Cache Aside: 第一删 — 立即清除帖子缓存
+        cacheService.evictPostCache(postId);
+
+        // 异步 MQ: 计数更新 DB + 延迟第二删
+        PostCountUpdateDTO msg = new PostCountUpdateDTO();
+        msg.setPostId(postId);
+        msg.setType("like");
+        msg.setDelta(1);
+        messageSender.sendPostCountUpdate(msg);
+
         notifyPostAuthorNewLike(post, userId);
     }
 
@@ -81,14 +97,19 @@ public class LikeServiceImpl implements LikeService {
                 Wrappers.<LikeRecord>lambdaQuery()
                         .eq(LikeRecord::getPostId, postId)
                         .eq(LikeRecord::getUserId, userId));
-        if (removed > 0) {
-            postMapper.update(null,
-                    Wrappers.<Post>lambdaUpdate()
-                            .eq(Post::getId, postId)
-                            .gt(Post::getLikeCount, 0)
-                            .setSql("like_count = like_count - 1"));
-        }
         stringRedisTemplate.delete(key);
+
+        if (removed > 0) {
+            // Cache Aside: 第一删
+            cacheService.evictPostCache(postId);
+
+            // 异步 MQ: 计数更新 DB + 延迟第二删
+            PostCountUpdateDTO msg = new PostCountUpdateDTO();
+            msg.setPostId(postId);
+            msg.setType("like");
+            msg.setDelta(-1);
+            messageSender.sendPostCountUpdate(msg);
+        }
     }
 
     @Override

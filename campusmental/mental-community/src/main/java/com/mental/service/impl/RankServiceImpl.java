@@ -1,10 +1,13 @@
 package com.mental.service.impl;
 
 import com.mental.dto.WeekLikeAggRow;
+import com.mental.entity.Post;
 import com.mental.entity.User;
 import com.mental.mapper.LikeRecordMapper;
+import com.mental.mapper.PostMapper;
 import com.mental.mapper.UserMapper;
 import com.mental.service.RankService;
+import com.mental.vo.PostRankVO;
 import com.mental.vo.RankVO;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -40,13 +43,16 @@ public class RankServiceImpl implements RankService {
 
     private final LikeRecordMapper likeRecordMapper;
     private final UserMapper userMapper;
+    private final PostMapper postMapper;
     private final StringRedisTemplate stringRedisTemplate;
 
     public RankServiceImpl(LikeRecordMapper likeRecordMapper,
                            UserMapper userMapper,
+                           PostMapper postMapper,
                            StringRedisTemplate stringRedisTemplate) {
         this.likeRecordMapper = likeRecordMapper;
         this.userMapper = userMapper;
+        this.postMapper = postMapper;
         this.stringRedisTemplate = stringRedisTemplate;
     }
 
@@ -110,5 +116,38 @@ public class RankServiceImpl implements RankService {
         }
         stringRedisTemplate.expire(RANK_ZSET_KEY, CACHE_TTL_DAYS, TimeUnit.DAYS);
         stringRedisTemplate.opsForValue().set(RANK_READY_KEY, "1", CACHE_TTL_DAYS, TimeUnit.DAYS);
+    }
+
+    @Override
+    public List<PostRankVO> getPostRank(int topN) {
+        if (topN <= 0) {
+            return Collections.emptyList();
+        }
+        List<Post> posts = postMapper.selectList(Wrappers.<Post>lambdaQuery()
+                .orderByDesc(Post::getLikeCount)
+                .last("LIMIT " + topN));
+        if (posts.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<Long> authorIds = posts.stream().map(Post::getUserId).distinct().collect(Collectors.toList());
+        Map<Long, String> nickMap = userMapper.selectBatchIds(authorIds).stream()
+                .collect(Collectors.toMap(User::getId, User::getNickname, (a, b) -> a));
+
+        return posts.stream().map(p -> {
+            PostRankVO vo = new PostRankVO();
+            vo.setPostId(p.getId());
+            vo.setTitle(p.getTitle());
+            vo.setLikeCount(p.getLikeCount());
+            vo.setCommentCount(p.getCommentCount());
+            vo.setCreateTime(p.getCreateTime());
+            vo.setIsAnonymous(p.getIsAnonymous());
+            if (Boolean.TRUE.equals(p.getIsAnonymous())) {
+                vo.setAuthorName("匿名用户");
+            } else {
+                vo.setAuthorName(nickMap.getOrDefault(p.getUserId(), "用户"));
+            }
+            return vo;
+        }).collect(Collectors.toList());
     }
 }
